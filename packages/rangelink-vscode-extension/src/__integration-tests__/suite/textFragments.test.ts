@@ -3,6 +3,7 @@ import {
   CMD_COPY_TEXT_FRAGMENT_ONLY_ABSOLUTE,
   CMD_COPY_TEXT_FRAGMENT_ONLY_RELATIVE,
   CMD_COPY_TEXT_FRAGMENT_RELATIVE,
+  CMD_HANDLE_DOCUMENT_LINK_CLICK,
 } from '../../constants/commandIds';
 import {
   assertClipboardEquals,
@@ -10,9 +11,13 @@ import {
   assertFnLogged,
   assertNoClipboardWriteLogged,
   assertTerminalBufferEquals,
+  clearEditorSelection,
   createTempDir,
+  echoToTerminal,
   getLogCapture,
+  navigateViaHandleLinkClick,
   standardSuite,
+  waitForHumanVerdict,
   withClipboardRestored,
   withClipboardSentinel,
 } from '../helpers';
@@ -20,6 +25,8 @@ import {
 import assert from 'node:assert';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { quoteLink } from 'rangelink-core-ts';
+import { formatTextFragment, type ParsedTextFragment, parseTextFragment } from 'text-fragment-ts';
 import * as vscode from 'vscode';
 
 const COPY_STATUS_BAR = '✓ RangeLink: Text fragment copied to clipboard';
@@ -39,6 +46,30 @@ const WORD_BOUNDARY_MESSAGE =
 const buildExpectedLink = (referencePath: string, encodedStart: string): string => `${referencePath}:~:text=${encodedStart}`;
 
 const buildRelativePath = (uri: vscode.Uri): string => vscode.workspace.asRelativePath(uri, false);
+
+type ReferencePathFormat = 'relative' | 'absolute';
+
+const buildReferencePath = (uri: vscode.Uri, pathFormat: ReferencePathFormat): string => (pathFormat === 'absolute' ? uri.fsPath : buildRelativePath(uri));
+
+const buildExpectedTextFragmentLink = (uri: vscode.Uri, text: string, pathFormat: ReferencePathFormat): string => {
+  const referencePath = buildReferencePath(uri, pathFormat);
+  const result = formatTextFragment(referencePath, { start: text });
+  assert.ok(result.success, `Expected formatTextFragment to succeed for ${referencePath}`);
+  return quoteLink(result.value, referencePath);
+};
+
+const parseTextFragmentOrFail = (linkText: string): ParsedTextFragment => {
+  const result = parseTextFragment(linkText);
+  assert.ok(result.success, `Expected parseTextFragment to succeed for "${linkText}"`);
+  return result.value;
+};
+
+const selectionShape = (sel: vscode.Selection): Record<string, number> => ({
+  anchorLine: sel.anchor.line,
+  anchorChar: sel.anchor.character,
+  activeLine: sel.active.line,
+  activeChar: sel.active.character,
+});
 
 standardSuite('Text Fragment Link Generation', (ss) => {
   const selectLine = async (uri: vscode.Uri, line: number, text: string): Promise<void> => {
@@ -320,5 +351,178 @@ standardSuite('Text Fragment Link Generation', (ss) => {
     });
 
     assertNoClipboardWriteLogged(logCapture.getLinesSince('before-thg-014'));
+  });
+});
+
+standardSuite('Text Fragment Link Navigation', (ss) => {
+  const navigateToTextFragment = async (uri: vscode.Uri, selectionText: string): Promise<{ sel: vscode.Selection; doc: vscode.TextDocument }> => {
+    const linkText = buildExpectedTextFragmentLink(uri, selectionText, 'relative');
+    const parsed = parseTextFragmentOrFail(linkText);
+
+    await clearEditorSelection();
+    const result = await navigateViaHandleLinkClick(linkText, parsed, path.basename(uri.fsPath));
+    await ss.settle();
+    return result;
+  };
+
+  test('text-fragment-navigation-001: a single match selects exactly the target text', async () => {
+    const selectionText = 'TARGET HERE';
+    const uri = ss.createWorkspaceFile('thn-001', `first line\n${selectionText}\nlast line\n`);
+    await ss.openEditor(uri);
+    await ss.settle();
+
+    const relativePath = vscode.workspace.asRelativePath(uri, false);
+    ss.expectToastMessages([{ level: 'info', message: `Navigated to ${relativePath}` }]);
+
+    const { sel, doc } = await navigateToTextFragment(uri, selectionText);
+
+    assert.deepStrictEqual(selectionShape(sel), { anchorLine: 1, anchorChar: 0, activeLine: 1, activeChar: selectionText.length });
+    assert.strictEqual(doc.getText(sel), selectionText);
+    // Negative: navigation must not select the surrounding lines.
+    assert.notStrictEqual(doc.getText(sel), doc.getText());
+  });
+
+  test('text-fragment-navigation-002: a CRLF document with a %0A link selects the exact multi-line text', async () => {
+    const selectionText = 'TARGET START\nTARGET END';
+    const uri = ss.createWorkspaceFile('thn-002', `first line\r\nTARGET START\r\nTARGET END\r\nlast line\r\n`);
+    await ss.openEditor(uri);
+    await ss.settle();
+
+    const linkText = buildExpectedTextFragmentLink(uri, selectionText, 'relative');
+    assert.ok(linkText.includes('%0A'), `Expected the encoded LF escape in ${linkText}`);
+    assert.ok(!linkText.includes('%0D'), `Expected no CR escape in ${linkText}`);
+
+    const relativePath = vscode.workspace.asRelativePath(uri, false);
+    ss.expectToastMessages([{ level: 'info', message: `Navigated to ${relativePath}` }]);
+
+    const { sel, doc } = await navigateToTextFragment(uri, selectionText);
+    const selectedText = doc.getText(sel).replace(/\r\n/g, '\n');
+
+    assert.deepStrictEqual(selectionShape(sel), { anchorLine: 1, anchorChar: 0, activeLine: 2, activeChar: 'TARGET END'.length });
+    assert.strictEqual(selectedText, selectionText);
+  });
+
+  test('text-fragment-navigation-003: text missing from the document warns and leaves the selection untouched', async () => {
+    const missingText = 'TEXT THAT IS NOT IN THE DOCUMENT';
+    const uri = ss.createWorkspaceFile('thn-003', 'first line\nsecond line\n');
+    await ss.openEditor(uri);
+    await ss.settle();
+
+    const relativePath = vscode.workspace.asRelativePath(uri, false);
+    ss.expectToastMessages([{ level: 'warning', message: `Text "${missingText}" not found in ${relativePath}` }]);
+
+    await clearEditorSelection();
+    const linkText = buildExpectedTextFragmentLink(uri, missingText, 'relative');
+
+    // Fire-and-forget: showWarningMessage blocks awaiting dismissal, and the
+    // log entry is written before the blocking await.
+    void vscode.commands.executeCommand(CMD_HANDLE_DOCUMENT_LINK_CLICK, { linkText, parsed: parseTextFragmentOrFail(linkText) });
+    await ss.settle();
+
+    assert.deepStrictEqual(selectionShape(vscode.window.activeTextEditor!.selection), { anchorLine: 0, anchorChar: 0, activeLine: 0, activeChar: 0 });
+  });
+
+  test('text-fragment-navigation-004: ambiguous text warns with the occurrence count and leaves the selection untouched', async () => {
+    const ambiguousText = 'DUPLICATED SENTINEL LINE';
+    const uri = ss.createWorkspaceFile('thn-004', `${ambiguousText}\nalpha\n${ambiguousText}\n`);
+    await ss.openEditor(uri);
+    await ss.settle();
+
+    const relativePath = vscode.workspace.asRelativePath(uri, false);
+    ss.expectToastMessages([{ level: 'warning', message: `Text "${ambiguousText}" appears 2 times in ${relativePath}` }]);
+
+    await clearEditorSelection();
+    const linkText = buildExpectedTextFragmentLink(uri, ambiguousText, 'relative');
+
+    void vscode.commands.executeCommand(CMD_HANDLE_DOCUMENT_LINK_CLICK, { linkText, parsed: parseTextFragmentOrFail(linkText) });
+    await ss.settle();
+
+    assert.deepStrictEqual(selectionShape(vscode.window.activeTextEditor!.selection), { anchorLine: 0, anchorChar: 0, activeLine: 0, activeChar: 0 });
+  });
+});
+
+standardSuite('Text Fragment Link Detection', (ss) => {
+  const linkShape = (link: vscode.DocumentLink): Record<string, unknown> => ({
+    startLine: link.range.start.line,
+    startChar: link.range.start.character,
+    endLine: link.range.end.line,
+    endChar: link.range.end.character,
+    tooltip: typeof link.tooltip === 'string' ? link.tooltip : undefined,
+  });
+
+  const detectDocumentLinks = async (uri: vscode.Uri): Promise<vscode.DocumentLink[]> => {
+    const links = await vscode.commands.executeCommand<vscode.DocumentLink[]>('vscode.executeLinkProvider', uri);
+    assert.ok(links, 'Expected vscode.executeLinkProvider to return a link array');
+    return links;
+  };
+
+  test('text-fragment-detection-001: a text fragment link in a document is detected with its exact range and tooltip', async () => {
+    const uri = ss.createWorkspaceFile('thd-001', 'See src/alpha.ts:~:text=SOME%20TEXT for details\n');
+    await ss.openEditor(uri);
+    await ss.settle();
+
+    const links = await detectDocumentLinks(uri);
+
+    assert.deepStrictEqual(links.map(linkShape), [
+      {
+        startLine: 0,
+        startChar: 4,
+        endLine: 0,
+        endChar: 35,
+        tooltip: 'Fragment "SOME TEXT" in src/alpha.ts • RangeLink',
+      },
+    ]);
+  });
+
+  test('text-fragment-detection-002: a text fragment link and a numeric RangeLink are both detected, text fragment first', async () => {
+    const uri = ss.createWorkspaceFile('thd-002', 'src/alpha.ts:~:text=FIRST%20HERE\nsrc/beta.ts#L5\n');
+    await ss.openEditor(uri);
+    await ss.settle();
+
+    const links = await detectDocumentLinks(uri);
+
+    assert.deepStrictEqual(links.map(linkShape), [
+      {
+        startLine: 0,
+        startChar: 0,
+        endLine: 0,
+        endChar: 32,
+        tooltip: 'Fragment "FIRST HERE" in src/alpha.ts • RangeLink',
+      },
+      {
+        startLine: 1,
+        startChar: 0,
+        endLine: 1,
+        endChar: 14,
+        tooltip: 'Open src/beta.ts:5 • RangeLink',
+      },
+    ]);
+  });
+
+  test('[assisted] text-fragment-detection-003: a text fragment link echoed to a terminal is clickable and navigates', async () => {
+    const targetUri = ss.createWorkspaceFile('thd-003-target', 'first line\nCLICKABLE TERMINAL TARGET\nlast line\n');
+    const relativePath = vscode.workspace.asRelativePath(targetUri, false);
+    const linkText = buildExpectedTextFragmentLink(targetUri, 'CLICKABLE TERMINAL TARGET', 'relative');
+
+    ss.expectToastMessages([{ level: 'info', message: `Navigated to ${relativePath}` }]);
+    ss.expectContextKeys({ 'rangelink.isActiveTerminalBindable': true });
+
+    const terminal = await ss.createTerminal('thd-003');
+    echoToTerminal(terminal, linkText);
+    await ss.settle();
+
+    const verdict = await waitForHumanVerdict(
+      'text-fragment-detection-003',
+      `Cmd+click the text fragment link in terminal "thd-003". Did VS Code open ${relativePath} with "CLICKABLE TERMINAL TARGET" selected?`,
+      [
+        '1. Find terminal "thd-003" in the terminal panel',
+        `2. Cmd+click on ${linkText}`,
+        '3. Verify the target file opens with the target text selected',
+        'Verdict:',
+      ],
+    );
+
+    assert.strictEqual(verdict, 'pass', 'Human reported FAIL: text fragment link in terminal did not navigate');
+    ss.log('✓ text-fragment-detection-003 — terminal text fragment link navigated (human verified)');
   });
 });

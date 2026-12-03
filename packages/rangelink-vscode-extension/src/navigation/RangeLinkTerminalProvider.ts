@@ -5,7 +5,7 @@ import { formatLinkTooltip, formatMessage } from '../utils';
 import { RangeLinkNavigationHandler } from './RangeLinkNavigationHandler';
 
 import type { Logger } from '@couimet/logger-contract';
-import { DelimiterConfigGetter, type DetectedLink, findLinksInText, type ParsedLink } from 'rangelink-core-ts';
+import { DelimiterConfigGetter, findLinksInText } from 'rangelink-core-ts';
 import * as vscode from 'vscode';
 
 /**
@@ -60,16 +60,13 @@ export class RangeLinkTerminalProvider implements vscode.TerminalLinkProvider<Ra
       'Scanned terminal line for RangeLinks',
     );
 
-    // TODO [2026-12-31]: #758 make text fragment links navigable — only numeric RangeLinks become terminal links today.
-    return detectedLinks
-      .filter((link): link is DetectedLink & { parsed: ParsedLink } => !('directive' in link.parsed))
-      .map(({ linkText, startIndex, length, parsed }) => ({
-        startIndex,
-        length,
-        tooltip: formatLinkTooltip(parsed),
-        data: linkText,
-        parsed,
-      }));
+    return detectedLinks.map(({ linkText, startIndex, length, parsed }) => ({
+      startIndex,
+      length,
+      tooltip: formatLinkTooltip(parsed),
+      data: linkText,
+      parsed,
+    }));
   }
 
   /**
@@ -101,7 +98,11 @@ export class RangeLinkTerminalProvider implements vscode.TerminalLinkProvider<Ra
     }
 
     try {
-      await this.handler.navigateToLink(link.parsed, linkText);
+      if ('directive' in link.parsed) {
+        await this.handler.navigateToTextFragmentLink(link.parsed, linkText);
+      } else {
+        await this.handler.navigateToRangeLink(link.parsed, linkText);
+      }
     } catch (error) {
       this.logger.debug({ ...logCtx, error }, 'Terminal link handling completed with error (already handled by navigation handler)');
     }

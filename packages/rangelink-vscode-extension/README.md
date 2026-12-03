@@ -283,7 +283,7 @@ recipes/baking/chickenpie.ts:~:text=Preheat%20the%20oven
 
 Select any text, then press **`Cmd+R Cmd+H`** (Mac) or **`Ctrl+R Ctrl+H`** (Win/Linux) to send the text fragment link to your bound destination, or **`Cmd+R Cmd+Alt+C`** / **`Ctrl+R Ctrl+Alt+C`** to copy it. Add **`Shift`** to either shortcut for an absolute path.
 
-RangeLink currently refuses a selection that appears more than once in the file, because the generated link would resolve to several places. Select a longer block that includes distinguishing context.
+Clicking a text fragment link — in an editor, in a terminal, or in an AI assistant's chat — selects exactly that text. If the text is missing from the file or appears more than once, RangeLink tells you instead of guessing. Generating a link requires a selection that resolves to one place and starts and ends on word boundaries.
 
 **Learn more:** [Monorepo docs → Link Format Specification](https://github.com/couimet/rangelink/blob/main/docs/LINK-FORMATS.md#text-fragment-links) · [Why `H`? ADR-0004](https://github.com/couimet/rangelink/blob/main/docs/ADR/0004-text-fragment-links-shortcut-and-specification-status.md)
 
