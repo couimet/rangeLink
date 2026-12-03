@@ -3,6 +3,7 @@ import { createMockDocument, createMockPosition, createMockSelection, spyOnForma
 
 import type { Logger } from '@couimet/logger-contract';
 import { createMockLogger } from '@couimet/logger-contract-testing';
+import * as textFragmentPolicy from 'rangelink-text-fragment-ts';
 import { TextFragmentError, TextFragmentErrorCodes, TextFragmentResult } from 'text-fragment-ts';
 import * as vscode from 'vscode';
 
@@ -192,9 +193,54 @@ describe('generateTextFragmentLink', () => {
       expect(mockLogger.debug).toHaveBeenCalledWith({ fn: 'generateTextFragmentLink', count: 2 }, 'Selected text is not unique in document');
     });
 
-    it('returns error when selected text occurs more than once ignoring case', () => {
+    it('generates a link when the exact text occurs once and another occurrence differs by case', () => {
       const document = createMockDocumentForTest('token and Token', 'token');
       const selection = mockSelection(0, 0, 0, 5);
+      const expectedLink = 'src/utils/test.ts:~:text=token';
+      const formatTextFragmentSpy = spyOnFormatTextFragment().mockReturnValue(TextFragmentResult.ok(expectedLink));
+
+      const options: GenerateTextFragmentLinkOptions = {
+        referencePath: REFERENCE_PATH,
+        document,
+        selections: [selection],
+        logger: mockLogger,
+      };
+
+      const result = generateTextFragmentLink(options);
+
+      expect(formatTextFragmentSpy).toHaveBeenCalledWith(REFERENCE_PATH, { start: 'token' });
+      expect(result).toBeSuccessWith((link: string) => {
+        expect(link).toBe(expectedLink);
+      });
+      expect(mockLogger.info).toHaveBeenCalledWith({ fn: 'generateTextFragmentLink', link: expectedLink }, `Generated text fragment link: ${expectedLink}`);
+    });
+
+    it('returns error when selected text starts inside a word', () => {
+      const document = createMockDocumentForTest('const value = 42;', 'alue');
+      const selection = mockSelection(0, 7, 0, 11);
+      const formatTextFragmentSpy = spyOnFormatTextFragment();
+
+      const options: GenerateTextFragmentLinkOptions = {
+        referencePath: REFERENCE_PATH,
+        document,
+        selections: [selection],
+        logger: mockLogger,
+      };
+
+      const result = generateTextFragmentLink(options);
+
+      expect(result).toHaveDetailedError('GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND', {
+        message: 'Selected text does not start and end on word boundaries',
+        functionName: 'generateTextFragmentLink',
+      });
+      expect(formatTextFragmentSpy).not.toHaveBeenCalled();
+      expect(mockLogger.debug).toHaveBeenCalledWith({ fn: 'generateTextFragmentLink' }, 'Selected text does not resolve on word boundaries');
+    });
+
+    it('returns error when selected text occurs more than the candidate maximum', () => {
+      const repeatedText = Array.from({ length: 11 }, () => 'dup').join(' ');
+      const document = createMockDocumentForTest(repeatedText, 'dup');
+      const selection = mockSelection(0, 0, 0, 3);
       const formatTextFragmentSpy = spyOnFormatTextFragment();
 
       const options: GenerateTextFragmentLinkOptions = {
@@ -209,10 +255,38 @@ describe('generateTextFragmentLink', () => {
       expect(result).toHaveDetailedError('GENERATE_TEXT_FRAGMENT_TEXT_NOT_UNIQUE', {
         message: 'Selected text must be unique to generate a text fragment link',
         functionName: 'generateTextFragmentLink',
-        details: { count: 2 },
+        details: { maximum: 10 },
       });
       expect(formatTextFragmentSpy).not.toHaveBeenCalled();
-      expect(mockLogger.debug).toHaveBeenCalledWith({ fn: 'generateTextFragmentLink', count: 2 }, 'Selected text is not unique in document');
+      expect(mockLogger.debug).toHaveBeenCalledWith({ fn: 'generateTextFragmentLink', maximum: 10 }, 'Selected text matches more than the candidate maximum');
+    });
+
+    it('propagates an unexpected matcher failure', () => {
+      const selectionText = 'const value = 1;';
+      const document = createMockDocumentForTest(selectionText, selectionText);
+      const selection = mockSelection(0, 0, 0, selectionText.length);
+      const matcherError = new TextFragmentError({
+        code: TextFragmentErrorCodes.PARSE_TEXT_FRAGMENT_EMPTY_TERM,
+        message: 'Matcher rejected the directive',
+        functionName: 'matchTextFragmentInDocument',
+      });
+      const matchSpy = jest.spyOn(textFragmentPolicy, 'matchTextFragmentInDocument').mockReturnValueOnce(TextFragmentResult.err(matcherError));
+
+      const options: GenerateTextFragmentLinkOptions = {
+        referencePath: REFERENCE_PATH,
+        document,
+        selections: [selection],
+        logger: mockLogger,
+      };
+
+      const result = generateTextFragmentLink(options);
+
+      expect(result).toHaveDetailedError('PARSE_TEXT_FRAGMENT_EMPTY_TERM', {
+        message: 'Matcher rejected the directive',
+        functionName: 'matchTextFragmentInDocument',
+      });
+      expect(matchSpy).toHaveBeenCalledWith(selectionText, { start: selectionText });
+      expect(mockLogger.error).toHaveBeenCalledWith({ fn: 'generateTextFragmentLink', error: matcherError }, 'Failed to match selected text');
     });
 
     it('propagates the error when formatTextFragment fails', () => {

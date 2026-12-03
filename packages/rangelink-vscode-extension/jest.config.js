@@ -61,6 +61,7 @@ module.exports = {
     '^rangelink-core-ts$': '<rootDir>/../rangelink-core-ts/src/index.ts',
     '^percent-codec-ts$': '<rootDir>/../percent-codec-ts/src/index.ts',
     '^text-fragment-ts$': '<rootDir>/../text-fragment-ts/src/index.ts',
+    '^rangelink-text-fragment-ts$': '<rootDir>/../rangelink-text-fragment-ts/src/index.ts',
   },
   transform: {
     '^.+\\.ts$': 'ts-jest',

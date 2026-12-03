@@ -90,6 +90,8 @@ export const messagesEn: Record<MessageCode, string> = {
   [MessageCode.ERROR_TEXT_FRAGMENT_GENERATION_FAILED]: 'Failed to generate text fragment link',
   [MessageCode.ERROR_TEXT_FRAGMENT_MULTIPLE_SELECTIONS]:
     'Cannot generate a text fragment link from multiple selections. Select a single block of text and try again.',
+  [MessageCode.ERROR_TEXT_FRAGMENT_TEXT_NOT_FOUND]:
+    'Cannot generate a text fragment link - the selected text starts or ends in the middle of a word. Select the whole word or a longer block of text and try again.',
   [MessageCode.ERROR_TEXT_FRAGMENT_TEXT_NOT_UNIQUE]:
     'Cannot generate a text fragment link - the selected text is not unique in the file. Select a longer block of text and try again.',
   [MessageCode.ERROR_VERSION_INFO_NOT_AVAILABLE]: 'Version information not available',
