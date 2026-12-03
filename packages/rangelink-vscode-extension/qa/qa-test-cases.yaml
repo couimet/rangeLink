@@ -3058,8 +3058,8 @@ test_cases:
 
   - id: text-fragment-generation-011
     feature: 'text-fragment-generation'
-    scenario: 'A selection that differs from another occurrence only by case is refused as not unique'
-    expected_result: 'An error toast shows "Cannot generate a text fragment link - the selected text is not unique in the file. Select a longer block of text and try again." The clipboard does not change.'
+    scenario: 'A selection that differs from another occurrence only by case generates a link for the exact occurrence'
+    expected_result: 'The clipboard holds the workspace-relative link "<relative path>:~:text=<lowercase selection>". The status bar shows "✓ RangeLink: Text fragment copied to clipboard". No error toast appears.'
     automated: true
 
   - id: text-fragment-generation-012
@@ -3072,4 +3072,10 @@ test_cases:
     feature: 'text-fragment-generation'
     scenario: 'Copy Text Fragment Link with no selection shows the no-text-selected error and writes nothing'
     expected_result: 'An error toast shows "No text selected. Click in the file, select text, and try again." The clipboard does not change.'
+    automated: true
+
+  - id: text-fragment-generation-014
+    feature: 'text-fragment-generation'
+    scenario: 'A selection that starts or ends in the middle of a word is refused with the word-boundary error and writes nothing'
+    expected_result: 'An error toast shows "Cannot generate a text fragment link - the selected text starts or ends in the middle of a word. Select the whole word or a longer block of text and try again." The clipboard does not change.'
     automated: true

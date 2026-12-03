@@ -149,6 +149,9 @@ importers:
       rangelink-core-ts:
         specifier: workspace:*
         version: link:../rangelink-core-ts
+      rangelink-text-fragment-ts:
+        specifier: workspace:*
+        version: link:../rangelink-text-fragment-ts
       text-fragment-ts:
         specifier: workspace:*
         version: link:../text-fragment-ts

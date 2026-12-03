@@ -2,7 +2,7 @@
  * Integration tests for text fragment link generation.
  *
  * These tests verify the full flow from a VSCode selection to the emitted link
- * WITHOUT mocking findOccurrences, normalizeEOL, or formatTextFragment. They
+ * WITHOUT mocking matchTextFragmentInDocument, normalizeEOL, or formatTextFragment. They
  * use a range-aware document double that maps line/character positions to
  * offsets in a real CRLF document, so the selected text is extracted exactly as
  * VS Code would return it.
@@ -124,6 +124,36 @@ describe('text fragment generation integration', () => {
       message: 'Selected text must be unique to generate a text fragment link',
       functionName: 'generateTextFragmentLink',
       details: { count: 2 },
+    });
+  });
+
+  it('generates a link when the exact text occurs once and another occurrence differs by case', () => {
+    const selection = mockSelection(0, 0, 0, 5); // 'token'
+
+    const result = generateFromSelection('token and Token', selection);
+
+    const expectedLink = 'src/file.ts:~:text=token';
+    expect(result).toBeSuccessWith((link: string) => {
+      expect(link).toBe(expectedLink);
+    });
+
+    const parsed = parseTextFragment(expectedLink);
+    expect(parsed).toBeSuccessWith((parsedLink: ParsedTextFragment) => {
+      expect({ path: parsedLink.path, directive: parsedLink.directive }).toStrictEqual({
+        path: 'src/file.ts',
+        directive: { start: 'token' },
+      });
+    });
+  });
+
+  it('refuses a selection that starts inside a word, because navigation cannot resolve it', () => {
+    const selection = mockSelection(0, 7, 0, 11); // 'alue'
+
+    const result = generateFromSelection('const value = 42;', selection);
+
+    expect(result).toHaveDetailedError('GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND', {
+      message: 'Selected text does not start and end on word boundaries',
+      functionName: 'generateTextFragmentLink',
     });
   });
 });
