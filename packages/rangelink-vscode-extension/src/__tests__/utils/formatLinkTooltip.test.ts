@@ -1,6 +1,7 @@
 import { formatLinkTooltip } from '../../utils';
 
 import { LinkType, ParsedLink, SelectionType } from 'rangelink-core-ts';
+import type { ParsedTextFragment } from 'text-fragment-ts';
 
 describe('formatLinkTooltip', () => {
   describe('Parse success with line and character', () => {
@@ -56,6 +57,53 @@ describe('formatLinkTooltip', () => {
       };
 
       expect(formatLinkTooltip(parsed)).toStrictEqual('Open README.md:1 • RangeLink');
+    });
+  });
+
+  describe('Text fragment links', () => {
+    it('should show the start term with the fragment prefix', () => {
+      const parsed: ParsedTextFragment = {
+        path: 'src/file.ts',
+        directive: { start: 'function' },
+      };
+
+      expect(formatLinkTooltip(parsed)).toStrictEqual('Fragment "function" in src/file.ts • RangeLink');
+    });
+
+    it('should show only the start term when the directive has prefix/suffix/end', () => {
+      const parsed: ParsedTextFragment = {
+        path: 'src/file.ts',
+        directive: { prefix: 'const ', start: 'value', end: 'omega', suffix: 'after' },
+      };
+
+      expect(formatLinkTooltip(parsed)).toStrictEqual('Fragment "value" in src/file.ts • RangeLink');
+    });
+
+    it('should return undefined when the start term is missing', () => {
+      const parsed = {
+        path: 'src/file.ts',
+        directive: {},
+      } as unknown as ParsedTextFragment;
+
+      expect(formatLinkTooltip(parsed)).toBeUndefined();
+    });
+
+    it('should return undefined for a whitespace-only start term', () => {
+      const parsed: ParsedTextFragment = {
+        path: 'src/file.ts',
+        directive: { start: '   ' },
+      };
+
+      expect(formatLinkTooltip(parsed)).toBeUndefined();
+    });
+
+    it('should return undefined when the path is empty', () => {
+      const parsed: ParsedTextFragment = {
+        path: '',
+        directive: { start: 'function' },
+      };
+
+      expect(formatLinkTooltip(parsed)).toBeUndefined();
     });
   });
 

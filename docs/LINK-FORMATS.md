@@ -160,13 +160,36 @@ The full grammar accepts up to four percent-encoded terms:
 | `end`    | Last word(s) of the target text             |
 | `suffix` | Text that must immediately follow `end`     |
 
-RangeLink currently generates the `start`-only form. The grammar has no way to name a specific occurrence by position, so RangeLink refuses a selection that occurs more than once in the file. Select a longer block of text that includes distinguishing context. A planned expansion will use the `prefix`, `suffix`, and `end` terms to tell repeated selections apart when their surrounding text differs: https://github.com/couimet/rangeLink/issues/763.
+RangeLink **generates** the `start`-only form. The grammar has no way to name a specific occurrence by position, so RangeLink refuses a selection that resolves to more than one place. Select a longer block of text that includes distinguishing context. A planned expansion will use the `prefix`, `suffix`, and `end` terms to tell repeated selections apart when their surrounding text differs: https://github.com/couimet/rangeLink/issues/763.
+
+RangeLink **parses and navigates** the full grammar, so a text fragment link produced elsewhere (a browser's "Copy link to highlight", a documentation tool, another editor) resolves correctly here.
 
 RangeLink wraps the link in single quotes when the path holds a character outside the safe set: letters, digits, `_`, `-`, `.`, `/`, and `:`. An inner single quote becomes the POSIX escape `'\''`:
 
 ```text
 'dir with space/file.txt:~:text=it'\''s%20unique%20here'
 ```
+
+### Detection and Coexistence
+
+Text fragment links are matched before numeric RangeLinks, and a bare file path is never underlined when either kind of suffix follows it. That guard means a text fragment link and a numeric RangeLink can sit on separate lines of the same document and both be detected:
+
+```text
+src/alpha.ts:~:text=FIRST%20HERE
+src/beta.ts#L5
+```
+
+Each gets its own range and its own tooltip — `Fragment "<start>" in <path> • RangeLink` for the text fragment link, `Open <path>:<line> • RangeLink` for the numeric one.
+
+### Navigation Behavior
+
+Clicking a text fragment link searches the target file for the target text:
+
+- **Exactly one match** — the text is selected and revealed.
+- **No match** — a warning reports `Text "<start>" not found in <path>` and the current selection is left untouched.
+- **More than one match** — a warning reports `Text "<start>" appears <count> times in <path>` and the current selection is left untouched.
+
+RangeLink never guesses between candidates: an ambiguous or missing match leaves the editor exactly where it was.
 
 ### Encoding
 
@@ -380,6 +403,7 @@ recipes/baking/chickenpie.ts##L3C14-L15C9
 | With columns      | `path#L<line>C<col>-L<line>C<col>`  | `recipes/baking/chickenpie.ts#L3C14-L15C9`            |
 | Rectangular       | `path##L<start>C<col>-L<end>C<col>` | `recipes/baking/chickenpie.ts##L3C14-L15C9`           |
 | Portable (BYOD)   | `path#L<range>~<delimiters>~`       | `recipes/baking/chickenpie.ts#L3-L15~#~L~-~C~`        |
+| Text fragment     | `path:~:text=<start>`               | `recipes/baking/chickenpie.ts:~:text=Preheat%20oven`  |
 | Custom delimiters | Configurable                        | `recipes/baking/chickenpie.ts@l3:l15` (if configured) |
 
 ---

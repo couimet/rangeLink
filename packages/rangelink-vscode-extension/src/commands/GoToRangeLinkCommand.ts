@@ -46,16 +46,24 @@ export class GoToRangeLinkCommand {
 
     this.logger.debug({ ...logCtx, input: trimmedInput }, 'Parsing RangeLink');
 
-    const parseResult = this.navigationHandler.parseLink(trimmedInput);
+    const numericResult = this.navigationHandler.parseLink(trimmedInput);
 
-    if (!parseResult.success) {
-      this.logger.debug({ ...logCtx, input, trimmedInput, error: parseResult.error }, 'Invalid link format');
+    if (numericResult.success) {
+      this.logger.debug({ ...logCtx, parsed: numericResult.value }, 'Navigating to link');
+      await this.navigationHandler.navigateToRangeLink(numericResult.value, trimmedInput);
+      return;
+    }
+
+    const textFragmentResult = this.navigationHandler.parseTextFragment(trimmedInput);
+
+    if (!textFragmentResult.success) {
+      this.logger.debug({ ...logCtx, input, trimmedInput, error: textFragmentResult.error }, 'Invalid link format');
       this.ideAdapter.showErrorMessage(formatMessage(MessageCode.INFO_NAVIGATION_INVALID_LINK, { input: trimmedInput }));
       return;
     }
 
-    this.logger.debug({ ...logCtx, parsed: parseResult.value }, 'Navigating to link');
+    this.logger.debug({ ...logCtx, parsed: textFragmentResult.value }, 'Navigating to text fragment link');
 
-    await this.navigationHandler.navigateToLink(parseResult.value, trimmedInput);
+    await this.navigationHandler.navigateToTextFragmentLink(textFragmentResult.value, trimmedInput);
   }
 }
