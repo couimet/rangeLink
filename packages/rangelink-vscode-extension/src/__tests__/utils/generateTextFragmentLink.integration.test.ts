@@ -13,7 +13,7 @@
  * to the selected text through parseTextFragment.
  */
 import { generateTextFragmentLink, type GenerateTextFragmentLinkOptions } from '../../utils/generateTextFragmentLink';
-import { createMockDocument, createMockPosition, createMockSelection } from '../helpers';
+import { createMockPosition, createMockSelection, createRangeAwareDocument } from '../helpers';
 
 import { createMockLogger } from '@couimet/logger-contract-testing';
 import { type ParsedTextFragment, parseTextFragment } from 'text-fragment-ts';
@@ -31,32 +31,6 @@ const mockSelection = (startLine: number, startCharacter: number, endLine: numbe
     end,
     isReversed: false,
     isEmpty: false,
-  });
-};
-
-// Build a document double whose getText(range?) honors line/character positions
-// against a real content string with a configurable EOL, so selections spanning
-// multiple lines include the line terminators exactly as VS Code reports them.
-const createRangeAwareDocument = (content: string): vscode.TextDocument => {
-  const eol = content.includes('\r\n') ? '\r\n' : '\n';
-  const lines = content.split(eol);
-  const lineStarts: number[] = [];
-  let offset = 0;
-  for (const line of lines) {
-    lineStarts.push(offset);
-    offset += line.length + eol.length;
-  }
-  const offsetAt = (position: vscode.Position): number => lineStarts[position.line] + position.character;
-
-  return createMockDocument({
-    getText: jest.fn((range?: vscode.Range): string => {
-      if (!range) {
-        return content;
-      }
-      const start = offsetAt(range.start);
-      const end = offsetAt(range.end);
-      return content.slice(Math.min(start, end), Math.max(start, end));
-    }),
   });
 };
 
@@ -154,6 +128,58 @@ describe('text fragment generation integration', () => {
     expect(result).toHaveDetailedError('GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND', {
       message: 'Selected text does not start and end on word boundaries',
       functionName: 'generateTextFragmentLink',
+    });
+  });
+
+  it('refuses a selection that starts inside a word when the same text occurs elsewhere', () => {
+    const selection = mockSelection(0, 1, 0, 5); // 'alue' inside 'value'
+
+    const result = generateFromSelection('value alue', selection);
+
+    expect(result).toHaveDetailedError('GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND', {
+      message: 'Selected text does not start and end on word boundaries',
+      functionName: 'generateTextFragmentLink',
+    });
+  });
+
+  it('generates a link for the standalone occurrence of a word that also appears inside another word', () => {
+    const selection = mockSelection(0, 6, 0, 10); // 'alue' after the space
+
+    const result = generateFromSelection('value alue', selection);
+
+    const expectedLink = 'src/file.ts:~:text=alue';
+    expect(result).toBeSuccessWith((link: string) => {
+      expect(link).toBe(expectedLink);
+    });
+
+    const parsed = parseTextFragment(expectedLink);
+    expect(parsed).toBeSuccessWith((parsedLink: ParsedTextFragment) => {
+      expect({ path: parsedLink.path, directive: parsedLink.directive }).toStrictEqual({
+        path: 'src/file.ts',
+        directive: { start: 'alue' },
+      });
+    });
+  });
+
+  it('refuses a mid-word selection on a line after a CRLF line break', () => {
+    const selection = mockSelection(1, 1, 1, 5); // 'alue' inside 'value' on the second line
+
+    const result = generateFromSelection('alpha\r\nvalue alue', selection);
+
+    expect(result).toHaveDetailedError('GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND', {
+      message: 'Selected text does not start and end on word boundaries',
+      functionName: 'generateTextFragmentLink',
+    });
+  });
+
+  it('generates a link for a selection on a line after a CRLF line break', () => {
+    const selection = mockSelection(1, 0, 1, 4); // 'beta'
+
+    const result = generateFromSelection('alpha\r\nbeta\r\nomega', selection);
+
+    const expectedLink = 'src/file.ts:~:text=beta';
+    expect(result).toBeSuccessWith((link: string) => {
+      expect(link).toBe(expectedLink);
     });
   });
 });

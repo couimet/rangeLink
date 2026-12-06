@@ -1,5 +1,5 @@
 import { generateTextFragmentLink, GenerateTextFragmentLinkOptions } from '../../utils/generateTextFragmentLink';
-import { createMockDocument, createMockPosition, createMockSelection, spyOnFormatTextFragment } from '../helpers';
+import { createMockPosition, createMockSelection, createRangeAwareDocument, spyOnFormatTextFragment } from '../helpers';
 
 import type { Logger } from '@couimet/logger-contract';
 import { createMockLogger } from '@couimet/logger-contract-testing';
@@ -22,14 +22,9 @@ const mockSelection = (startLine: number, startCharacter: number, endLine: numbe
   });
 };
 
-// `getText()` returns the full document; `getText(range)` returns the selected
-// text. Positions in `range` are not honored here - the range-aware geometry is
-// exercised by the integration test against a real offset model.
-const createMockDocumentForTest = (fullText: string, selectionText: string): vscode.TextDocument =>
-  createMockDocument({
-    uri: { fsPath: '/project/src/utils/test.ts' } as vscode.Uri,
-    getText: jest.fn((range?: vscode.Range): string => (range === undefined ? fullText : selectionText)),
-  });
+const DOCUMENT_URI = { fsPath: '/project/src/utils/test.ts' } as vscode.Uri;
+
+const createMockDocumentForTest = (fullText: string): vscode.TextDocument => createRangeAwareDocument(fullText, { uri: DOCUMENT_URI });
 
 describe('generateTextFragmentLink', () => {
   let mockLogger: Logger;
@@ -40,7 +35,7 @@ describe('generateTextFragmentLink', () => {
 
   describe('input validation', () => {
     it('returns error when selections array is empty', () => {
-      const document = createMockDocumentForTest('', '');
+      const document = createMockDocumentForTest('');
 
       const options: GenerateTextFragmentLinkOptions = {
         referencePath: REFERENCE_PATH,
@@ -59,7 +54,7 @@ describe('generateTextFragmentLink', () => {
     });
 
     it('returns error when the single selection is empty', () => {
-      const document = createMockDocumentForTest('', '');
+      const document = createMockDocumentForTest('');
       const emptySelection = mockSelection(0, 5, 0, 5, true);
 
       const options: GenerateTextFragmentLinkOptions = {
@@ -79,7 +74,7 @@ describe('generateTextFragmentLink', () => {
     });
 
     it('returns error when multiple selections are present', () => {
-      const document = createMockDocumentForTest('', '');
+      const document = createMockDocumentForTest('');
       const firstSelection = mockSelection(0, 0, 0, 3);
       const secondSelection = mockSelection(1, 0, 1, 3);
 
@@ -104,7 +99,7 @@ describe('generateTextFragmentLink', () => {
   describe('successful link generation', () => {
     it('generates a text fragment link from a unique single-line selection', () => {
       const selectionText = 'const value = 1;';
-      const document = createMockDocumentForTest(`line before\n${selectionText}\nline after`, selectionText);
+      const document = createMockDocumentForTest(`line before\n${selectionText}\nline after`);
       const selection = mockSelection(1, 0, 1, selectionText.length);
       const expectedLink = 'src/utils/test.ts:~:text=const%20value%20%3D%201%3B';
       const formatTextFragmentSpy = spyOnFormatTextFragment().mockReturnValue(TextFragmentResult.ok(expectedLink));
@@ -127,7 +122,7 @@ describe('generateTextFragmentLink', () => {
 
     it('quotes the link when the reference path needs quoting', () => {
       const selectionText = 'const value = 1;';
-      const document = createMockDocumentForTest(`line before\n${selectionText}\nline after`, selectionText);
+      const document = createMockDocumentForTest(`line before\n${selectionText}\nline after`);
       const selection = mockSelection(1, 0, 1, selectionText.length);
       const quotedPath = 'src/utils/my test.ts';
       const expectedLink = `${quotedPath}:~:text=const%20value%20%3D%201%3B`;
@@ -148,7 +143,7 @@ describe('generateTextFragmentLink', () => {
     });
 
     it('normalizes CRLF selection text to LF before formatting', () => {
-      const document = createMockDocumentForTest('head\r\nfirst\r\nsecond\r\ntail', 'first\r\nsecond');
+      const document = createMockDocumentForTest('head\r\nfirst\r\nsecond\r\ntail');
       const selection = mockSelection(1, 0, 2, 6);
       const expectedLink = 'src/utils/test.ts:~:text=first%0Asecond';
       const formatTextFragmentSpy = spyOnFormatTextFragment().mockReturnValue(TextFragmentResult.ok(expectedLink));
@@ -167,11 +162,33 @@ describe('generateTextFragmentLink', () => {
         expect(link).toBe(expectedLink);
       });
     });
+
+    it('generates a link for the standalone occurrence of a word that also appears inside another word', () => {
+      const document = createMockDocumentForTest('value alue');
+      const selection = mockSelection(0, 6, 0, 10);
+      const expectedLink = 'src/utils/test.ts:~:text=alue';
+      const formatTextFragmentSpy = spyOnFormatTextFragment().mockReturnValue(TextFragmentResult.ok(expectedLink));
+
+      const options: GenerateTextFragmentLinkOptions = {
+        referencePath: REFERENCE_PATH,
+        document,
+        selections: [selection],
+        logger: mockLogger,
+      };
+
+      const result = generateTextFragmentLink(options);
+
+      expect(formatTextFragmentSpy).toHaveBeenCalledWith(REFERENCE_PATH, { start: 'alue' });
+      expect(result).toBeSuccessWith((link: string) => {
+        expect(link).toBe(expectedLink);
+      });
+      expect(mockLogger.info).toHaveBeenCalledWith({ fn: 'generateTextFragmentLink', link: expectedLink }, `Generated text fragment link: ${expectedLink}`);
+    });
   });
 
   describe('error handling', () => {
     it('returns error when selected text occurs more than once in the document', () => {
-      const document = createMockDocumentForTest('token and token', 'token');
+      const document = createMockDocumentForTest('token and token');
       const selection = mockSelection(0, 0, 0, 5);
       const formatTextFragmentSpy = spyOnFormatTextFragment();
 
@@ -194,7 +211,7 @@ describe('generateTextFragmentLink', () => {
     });
 
     it('generates a link when the exact text occurs once and another occurrence differs by case', () => {
-      const document = createMockDocumentForTest('token and Token', 'token');
+      const document = createMockDocumentForTest('token and Token');
       const selection = mockSelection(0, 0, 0, 5);
       const expectedLink = 'src/utils/test.ts:~:text=token';
       const formatTextFragmentSpy = spyOnFormatTextFragment().mockReturnValue(TextFragmentResult.ok(expectedLink));
@@ -216,7 +233,7 @@ describe('generateTextFragmentLink', () => {
     });
 
     it('returns error when selected text starts inside a word', () => {
-      const document = createMockDocumentForTest('const value = 42;', 'alue');
+      const document = createMockDocumentForTest('const value = 42;');
       const selection = mockSelection(0, 7, 0, 11);
       const formatTextFragmentSpy = spyOnFormatTextFragment();
 
@@ -237,9 +254,34 @@ describe('generateTextFragmentLink', () => {
       expect(mockLogger.debug).toHaveBeenCalledWith({ fn: 'generateTextFragmentLink' }, 'Selected text does not resolve on word boundaries');
     });
 
+    it('returns error when the selection starts inside a word and the same text occurs elsewhere', () => {
+      const document = createMockDocumentForTest('value alue');
+      const selection = mockSelection(0, 1, 0, 5);
+      const formatTextFragmentSpy = spyOnFormatTextFragment();
+
+      const options: GenerateTextFragmentLinkOptions = {
+        referencePath: REFERENCE_PATH,
+        document,
+        selections: [selection],
+        logger: mockLogger,
+      };
+
+      const result = generateTextFragmentLink(options);
+
+      expect(result).toHaveDetailedError('GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND', {
+        message: 'Selected text does not start and end on word boundaries',
+        functionName: 'generateTextFragmentLink',
+      });
+      expect(formatTextFragmentSpy).not.toHaveBeenCalled();
+      expect(mockLogger.debug).toHaveBeenCalledWith(
+        { fn: 'generateTextFragmentLink', matchedStart: 6, matchedEnd: 10, selectionStart: 1, selectionEnd: 5 },
+        'Selected text resolves to a different location than the selection',
+      );
+    });
+
     it('returns error when selected text occurs more than the candidate maximum', () => {
       const repeatedText = Array.from({ length: 11 }, () => 'dup').join(' ');
-      const document = createMockDocumentForTest(repeatedText, 'dup');
+      const document = createMockDocumentForTest(repeatedText);
       const selection = mockSelection(0, 0, 0, 3);
       const formatTextFragmentSpy = spyOnFormatTextFragment();
 
@@ -263,7 +305,7 @@ describe('generateTextFragmentLink', () => {
 
     it('propagates an unexpected matcher failure', () => {
       const selectionText = 'const value = 1;';
-      const document = createMockDocumentForTest(selectionText, selectionText);
+      const document = createMockDocumentForTest(selectionText);
       const selection = mockSelection(0, 0, 0, selectionText.length);
       const matcherError = new TextFragmentError({
         code: TextFragmentErrorCodes.PARSE_TEXT_FRAGMENT_EMPTY_TERM,
@@ -291,7 +333,7 @@ describe('generateTextFragmentLink', () => {
 
     it('propagates the error when formatTextFragment fails', () => {
       const selectionText = 'const value = 1;';
-      const document = createMockDocumentForTest(`line before\n${selectionText}\nline after`, selectionText);
+      const document = createMockDocumentForTest(`line before\n${selectionText}\nline after`);
       const selection = mockSelection(1, 0, 1, selectionText.length);
       const formatError = new TextFragmentError({
         code: TextFragmentErrorCodes.PARSE_LINK_TOO_LONG,

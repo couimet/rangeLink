@@ -299,7 +299,11 @@ standardSuite('Text Fragment Link Generation', (ss) => {
     const { uri } = ss.createContentFile('thg-014', 3, (i) => (i === 1 ? targetLine : `filler line ${i + 1}`));
     const editor = await ss.openEditor(uri);
 
+    const duplicateLine = 'value alue';
+    const { uri: duplicateUri } = ss.createContentFile('thg-014-duplicate', 3, (i) => (i === 1 ? duplicateLine : `filler line ${i + 1}`));
+
     ss.expectToastMessages([
+      { level: 'error', message: WORD_BOUNDARY_MESSAGE },
       { level: 'error', message: WORD_BOUNDARY_MESSAGE },
       { level: 'error', message: WORD_BOUNDARY_MESSAGE },
     ]);
@@ -315,6 +319,12 @@ standardSuite('Text Fragment Link Generation', (ss) => {
 
       // 'valu' ends inside the word 'value'.
       editor.selection = new vscode.Selection(new vscode.Position(1, 6), new vscode.Position(1, 10));
+      await ss.settle();
+      await copyRelativeLink();
+
+      // 'alue' starts inside the word 'value', and the same text also stands alone after the space.
+      const duplicateEditor = await ss.openEditor(duplicateUri);
+      duplicateEditor.selection = new vscode.Selection(new vscode.Position(1, 1), new vscode.Position(1, 5));
       await ss.settle();
       await copyRelativeLink();
     });
