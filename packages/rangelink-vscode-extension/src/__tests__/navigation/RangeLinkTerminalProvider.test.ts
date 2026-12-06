@@ -103,15 +103,16 @@ describe('RangeLinkTerminalProvider', () => {
       expect(links[1].data).toBe('src/b.ts#L2-L3');
     });
 
-    it('should skip text fragment links', () => {
+    it('should create a text fragment link with the fragment tooltip', () => {
       const detected = createMockDetectedLink();
+      const fragmentParsed = { path: 'src/a.ts', directive: { start: 'foo' } };
       mockFindLinksInText.mockReturnValue([
         detected,
         createMockDetectedLink({
           linkText: 'src/a.ts:~:text=foo',
           startIndex: 30,
           length: 19,
-          parsed: { path: 'src/a.ts', directive: { start: 'foo' } },
+          parsed: fragmentParsed,
         }),
       ]);
 
@@ -126,6 +127,13 @@ describe('RangeLinkTerminalProvider', () => {
           tooltip: 'Open src/file.ts:10 • RangeLink',
           data: 'src/file.ts#L10',
           parsed: detected.parsed,
+        },
+        {
+          startIndex: 30,
+          length: 19,
+          tooltip: 'Fragment "foo" in src/a.ts • RangeLink',
+          data: 'src/a.ts:~:text=foo',
+          parsed: fragmentParsed,
         },
       ]);
       expect(mockLogger.debug).toHaveBeenCalledWith(
@@ -213,8 +221,32 @@ describe('RangeLinkTerminalProvider', () => {
 
       await provider.handleTerminalLink(link);
 
-      expect(mockHandler.navigateToLink).toHaveBeenCalledWith(parsedData, 'file.ts#L10');
-      expect(mockHandler.navigateToLink).toHaveBeenCalledTimes(1);
+      expect(mockHandler.navigateToRangeLink).toHaveBeenCalledWith(parsedData, 'file.ts#L10');
+      expect(mockHandler.navigateToRangeLink).toHaveBeenCalledTimes(1);
+
+      expect(mockLogger.warn).not.toHaveBeenCalled();
+      expect(mockShowWarningMessage).not.toHaveBeenCalled();
+    });
+
+    it('should delegate text fragment parsed links to handler.navigateToTextFragmentLink', async () => {
+      const parsedData = {
+        path: 'file.ts',
+        directive: { start: 'function' },
+      };
+
+      const link: RangeLinkTerminalLink = {
+        startIndex: 0,
+        length: 24,
+        tooltip: 'Fragment "function" in file.ts',
+        data: 'file.ts:~:text=function',
+        parsed: parsedData,
+      };
+
+      await provider.handleTerminalLink(link);
+
+      expect(mockHandler.navigateToTextFragmentLink).toHaveBeenCalledWith(parsedData, 'file.ts:~:text=function');
+      expect(mockHandler.navigateToTextFragmentLink).toHaveBeenCalledTimes(1);
+      expect(mockHandler.navigateToRangeLink).not.toHaveBeenCalled();
 
       expect(mockLogger.warn).not.toHaveBeenCalled();
       expect(mockShowWarningMessage).not.toHaveBeenCalled();

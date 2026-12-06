@@ -22,6 +22,8 @@ import type { RangeLinkNavigationHandler } from '../../navigation/RangeLinkNavig
 export const createMockNavigationHandler = (options?: Partial<jest.Mocked<RangeLinkNavigationHandler>>): jest.Mocked<RangeLinkNavigationHandler> =>
   ({
     parseLink: jest.fn(),
-    navigateToLink: jest.fn().mockResolvedValue(undefined),
+    parseTextFragment: jest.fn(),
+    navigateToRangeLink: jest.fn().mockResolvedValue(undefined),
+    navigateToTextFragmentLink: jest.fn().mockResolvedValue(undefined),
     ...options,
   }) as unknown as jest.Mocked<RangeLinkNavigationHandler>;

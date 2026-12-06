@@ -16,6 +16,7 @@ import {
 import type { Logger } from '@couimet/logger-contract';
 import { createMockLogger } from '@couimet/logger-contract-testing';
 import { DEFAULT_DELIMITERS, LinkType, ParsedLink, SelectionType } from 'rangelink-core-ts';
+import type { ParsedTextFragment } from 'text-fragment-ts';
 import * as vscode from 'vscode';
 
 const GET_DELIMITERS = () => DEFAULT_DELIMITERS;
@@ -115,7 +116,7 @@ describe('RangeLinkDocumentProvider', () => {
       );
     });
 
-    it('should skip text fragment links', () => {
+    it('should create a text fragment link with the fragment tooltip', () => {
       mockFindLinksInText.mockReturnValue([
         createMockDetectedLink(),
         createMockDetectedLink({
@@ -134,8 +135,14 @@ describe('RangeLinkDocumentProvider', () => {
       const token = createMockCancellationToken();
       const links = provider.provideDocumentLinks(document, token) as vscode.DocumentLink[];
 
-      expect(links).toHaveLength(1);
+      expect(links).toHaveLength(2);
       expect(links[0].tooltip).toBe('Open src/file.ts:10 • RangeLink');
+      // Negative: the text fragment link must not reuse the numeric tooltip.
+      expect(links[1].tooltip).toStrictEqual('Fragment "foo" in src/a.ts • RangeLink');
+      expect({ start: links[1].range.start, end: links[1].range.end }).toStrictEqual({
+        start: { line: 0, character: 30 },
+        end: { line: 0, character: 49 },
+      });
       expect(mockLogger.debug).toHaveBeenCalledWith(
         {
           fn: 'RangeLinkDocumentProvider.provideDocumentLinks',
@@ -192,7 +199,7 @@ describe('RangeLinkDocumentProvider', () => {
   });
 
   describe('handleLinkClick', () => {
-    it('should delegate to handler.navigateToLink', async () => {
+    it('should delegate to handler.navigateToRangeLink', async () => {
       const mockParsed: ParsedLink = {
         path: 'src/file.ts',
         quotedPath: 'src/file.ts',
@@ -202,12 +209,27 @@ describe('RangeLinkDocumentProvider', () => {
         selectionType: SelectionType.Normal,
       };
       const linkText = 'src/file.ts#L10';
-      mockHandler.navigateToLink.mockResolvedValue(undefined);
+      mockHandler.navigateToRangeLink.mockResolvedValue(undefined);
 
       await provider.handleLinkClick({ linkText, parsed: mockParsed });
 
-      expect(mockHandler.navigateToLink).toHaveBeenCalledTimes(1);
-      expect(mockHandler.navigateToLink).toHaveBeenCalledWith(mockParsed, linkText);
+      expect(mockHandler.navigateToRangeLink).toHaveBeenCalledTimes(1);
+      expect(mockHandler.navigateToRangeLink).toHaveBeenCalledWith(mockParsed, linkText);
+    });
+
+    it('should delegate text fragment parsed links to handler.navigateToTextFragmentLink', async () => {
+      const mockParsed: ParsedTextFragment = {
+        path: 'src/file.ts',
+        directive: { start: 'function' },
+      };
+      const linkText = 'src/file.ts:~:text=function';
+      mockHandler.navigateToTextFragmentLink.mockResolvedValue(undefined);
+
+      await provider.handleLinkClick({ linkText, parsed: mockParsed });
+
+      expect(mockHandler.navigateToTextFragmentLink).toHaveBeenCalledTimes(1);
+      expect(mockHandler.navigateToTextFragmentLink).toHaveBeenCalledWith(mockParsed, linkText);
+      expect(mockHandler.navigateToRangeLink).not.toHaveBeenCalled();
     });
 
     it('should handle navigation errors gracefully', async () => {
@@ -221,11 +243,11 @@ describe('RangeLinkDocumentProvider', () => {
       };
       const linkText = 'src/file.ts#L10';
       const mockError = new Error('Navigation failed');
-      mockHandler.navigateToLink.mockRejectedValue(mockError);
+      mockHandler.navigateToRangeLink.mockRejectedValue(mockError);
 
       await provider.handleLinkClick({ linkText, parsed: mockParsed });
 
-      expect(mockHandler.navigateToLink).toHaveBeenCalledWith(mockParsed, linkText);
+      expect(mockHandler.navigateToRangeLink).toHaveBeenCalledWith(mockParsed, linkText);
       expect(mockLogger.debug).toHaveBeenCalledWith(
         {
           fn: 'RangeLinkDocumentProvider.handleLinkClick',
@@ -245,7 +267,7 @@ describe('RangeLinkDocumentProvider', () => {
         linkType: LinkType.Regular,
         selectionType: SelectionType.Normal,
       };
-      mockHandler.navigateToLink.mockRejectedValue(new Error('Failed'));
+      mockHandler.navigateToRangeLink.mockRejectedValue(new Error('Failed'));
 
       await expect(provider.handleLinkClick({ linkText: 'src/file.ts#L10', parsed: mockParsed })).resolves.toBeUndefined();
     });

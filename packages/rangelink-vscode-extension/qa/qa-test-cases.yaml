@@ -3079,3 +3079,51 @@ test_cases:
     scenario: 'A selection that starts or ends in the middle of a word is refused with the word-boundary error and writes nothing'
     expected_result: 'An error toast shows "Cannot generate a text fragment link - the selected text starts or ends in the middle of a word. Select the whole word or a longer block of text and try again." The clipboard does not change.'
     automated: true
+
+  # ---------------------------------------------------------------------------
+  # Section 16 — text-fragment-links
+  # ---------------------------------------------------------------------------
+
+  - id: text-fragment-navigation-001
+    feature: 'text-fragment-links'
+    scenario: 'Clicking a text fragment link whose text occurs once selects exactly that text'
+    expected_result: 'The selection spans exactly the target text and no surrounding line; an info notification reads "Navigated to <path>"'
+    automated: true
+
+  - id: text-fragment-navigation-002
+    feature: 'text-fragment-links'
+    scenario: 'A %0A text fragment link resolves against a CRLF document with exact offsets'
+    expected_result: 'The selection starts on the first target line and ends after the last target line; the selected text equals the two-line target'
+    automated: true
+
+  - id: text-fragment-navigation-003
+    feature: 'text-fragment-links'
+    scenario: 'Clicking a text fragment link whose text is absent from the document'
+    expected_result: 'A warning reads "Text "<text>" not found in <path>"; the editor selection does not move'
+    automated: true
+
+  - id: text-fragment-navigation-004
+    feature: 'text-fragment-links'
+    scenario: 'Clicking a text fragment link whose text occurs multiple times in the document'
+    expected_result: 'A warning reads "Text "<text>" appears <count> times in <path>"; the editor selection does not move'
+    automated: true
+
+  - id: text-fragment-detection-001
+    feature: 'text-fragment-links'
+    scenario: 'A text fragment link in an open document is detected with its exact range and tooltip'
+    expected_result: 'One document link spans the whole link text; its tooltip reads "Fragment "<text>" in <path> • RangeLink"'
+    automated: true
+
+  - id: text-fragment-detection-002
+    feature: 'text-fragment-links'
+    scenario: 'A text fragment link and a numeric RangeLink coexist in one document'
+    expected_result: 'Both links are detected with their own exact ranges and tooltips; the text fragment link comes first'
+    automated: true
+
+  - id: text-fragment-detection-003
+    feature: 'text-fragment-links'
+    labels:
+      - terminal
+    scenario: 'A text fragment link echoed to a terminal is clickable and navigates'
+    expected_result: 'The target file opens with the target text selected'
+    automated: assisted

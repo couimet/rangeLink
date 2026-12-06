@@ -1,4 +1,5 @@
 import type { ParsedLink } from 'rangelink-core-ts';
+import type { ParsedTextFragment } from 'text-fragment-ts';
 
 /**
  * Common arguments for link click handlers across different provider types.
@@ -36,9 +37,10 @@ export interface RangeLinkClickArgs {
   linkText: string;
 
   /**
-   * Parsed link data (path, line, column positions).
+   * Parsed link data. Narrow via `'directive' in parsed` to distinguish a text
+   * fragment link (`ParsedTextFragment`) from a numeric RangeLink (`ParsedLink`).
    *
-   * Contains structured information about the link:
+   * For a numeric RangeLink:
    * - `path`: File path
    * - `start`: Start position (line, char)
    * - `end`: End position (line, char)
@@ -48,5 +50,5 @@ export interface RangeLinkClickArgs {
    * Required (non-optional) in this interface. Used by document link provider
    * where parsed data is always available after successful link creation.
    */
-  parsed: ParsedLink;
+  parsed: ParsedLink | ParsedTextFragment;
 }
