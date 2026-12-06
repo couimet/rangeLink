@@ -60,7 +60,7 @@ export class RangeLinkTerminalProvider implements vscode.TerminalLinkProvider<Ra
       'Scanned terminal line for RangeLinks',
     );
 
-    // TODO [2026-10-20]: #758 make text fragment links navigable — only numeric RangeLinks become terminal links today.
+    // TODO [2026-12-31]: #758 make text fragment links navigable — only numeric RangeLinks become terminal links today.
     return detectedLinks
       .filter((link): link is DetectedLink & { parsed: ParsedLink } => !('directive' in link.parsed))
       .map(({ linkText, startIndex, length, parsed }) => ({

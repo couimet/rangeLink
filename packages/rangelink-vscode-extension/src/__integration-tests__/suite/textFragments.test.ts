@@ -32,6 +32,9 @@ const GENERATION_FAILED_MESSAGE = 'Failed to generate text fragment link';
 
 const NO_TEXT_SELECTED_MESSAGE = 'No text selected. Click in the file, select text, and try again.';
 
+const WORD_BOUNDARY_MESSAGE =
+  'Cannot generate a text fragment link - the selected text starts or ends in the middle of a word. Select the whole word or a longer block of text and try again.';
+
 // The directive marker is literal on purpose: a change to it must fail the test.
 const buildExpectedLink = (referencePath: string, encodedStart: string): string => `${referencePath}:~:text=${encodedStart}`;
 
@@ -242,19 +245,23 @@ standardSuite('Text Fragment Link Generation', (ss) => {
     await assertClipboardEquals('Copy Text Fragment Link should quote a path with a space and escape an apostrophe', copyRelativeLink, expectedLink);
   });
 
-  test('text-fragment-generation-011: a selection that differs from another occurrence only by case is refused as not unique', async () => {
+  test('text-fragment-generation-011: a selection that differs from another occurrence only by case generates a link for the exact occurrence', async () => {
     const lowerText = 'sentinel';
     const upperText = 'SENTINEL';
     const { uri } = ss.createContentFile('thg-011', 3, (i) => (i === 0 ? lowerText : i === 2 ? upperText : 'filler line 2'));
     await selectLine(uri, 0, lowerText);
 
-    ss.expectToastMessages([{ level: 'error', message: NOT_UNIQUE_MESSAGE }]);
+    const expectedLink = buildExpectedLink(buildRelativePath(uri), 'sentinel');
+    ss.expectStatusBarMessages([COPY_STATUS_BAR]);
 
-    const logCapture = getLogCapture();
-    logCapture.mark('before-thg-011');
+    const clipboard = await assertClipboardEquals(
+      'A selection that differs from another occurrence only by case should produce a link for the exact occurrence',
+      copyRelativeLink,
+      expectedLink,
+    );
 
-    await withClipboardRestored('text-fragment-generation-011: clipboard untouched on error', copyRelativeLink);
-    assertNoClipboardWriteLogged(logCapture.getLinesSince('before-thg-011'));
+    // Negative: the uppercase occurrence must not have produced the link.
+    assert.strictEqual(clipboard.includes(upperText), false, `Expected the lowercase occurrence in ${clipboard}`);
   });
 
   test('text-fragment-generation-012: a selection that produces a link longer than the limit shows the generation-failed error and writes nothing', async () => {
@@ -285,5 +292,43 @@ standardSuite('Text Fragment Link Generation', (ss) => {
 
     await withClipboardRestored('text-fragment-generation-013: clipboard untouched on error', copyRelativeLink);
     assertNoClipboardWriteLogged(logCapture.getLinesSince('before-thg-013'));
+  });
+
+  test('text-fragment-generation-014: a selection that starts or ends in the middle of a word shows the word-boundary error and writes nothing', async () => {
+    const targetLine = 'const value = 42;';
+    const { uri } = ss.createContentFile('thg-014', 3, (i) => (i === 1 ? targetLine : `filler line ${i + 1}`));
+    const editor = await ss.openEditor(uri);
+
+    const duplicateLine = 'value alue';
+    const { uri: duplicateUri } = ss.createContentFile('thg-014-duplicate', 3, (i) => (i === 1 ? duplicateLine : `filler line ${i + 1}`));
+
+    ss.expectToastMessages([
+      { level: 'error', message: WORD_BOUNDARY_MESSAGE },
+      { level: 'error', message: WORD_BOUNDARY_MESSAGE },
+      { level: 'error', message: WORD_BOUNDARY_MESSAGE },
+    ]);
+
+    const logCapture = getLogCapture();
+    logCapture.mark('before-thg-014');
+
+    await withClipboardRestored('text-fragment-generation-014: clipboard untouched on error', async () => {
+      // 'alue' starts inside the word 'value'.
+      editor.selection = new vscode.Selection(new vscode.Position(1, 7), new vscode.Position(1, 11));
+      await ss.settle();
+      await copyRelativeLink();
+
+      // 'valu' ends inside the word 'value'.
+      editor.selection = new vscode.Selection(new vscode.Position(1, 6), new vscode.Position(1, 10));
+      await ss.settle();
+      await copyRelativeLink();
+
+      // 'alue' starts inside the word 'value', and the same text also stands alone after the space.
+      const duplicateEditor = await ss.openEditor(duplicateUri);
+      duplicateEditor.selection = new vscode.Selection(new vscode.Position(1, 1), new vscode.Position(1, 5));
+      await ss.settle();
+      await copyRelativeLink();
+    });
+
+    assertNoClipboardWriteLogged(logCapture.getLinesSince('before-thg-014'));
   });
 });

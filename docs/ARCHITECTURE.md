@@ -73,7 +73,7 @@ For details on the monorepo structure and package organization, see **[packages/
 └─────────────────────────────────┘
 ```
 
-The core library depends on the text fragment codec, so one call detects a `:~:text=` link and a numeric RangeLink together. `rangelink-text-fragment-ts` is a separate policy layer that matches a parsed fragment against a document's text. No module imports it yet.
+The core library depends on the text fragment codec, so one call detects a `:~:text=` link and a numeric RangeLink together. `rangelink-text-fragment-ts` is a separate policy layer that matches a parsed fragment against a document's text. The VS Code extension imports it for text fragment generation.
 
 ---
 
