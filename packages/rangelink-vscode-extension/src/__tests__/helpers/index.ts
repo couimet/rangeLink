@@ -82,6 +82,7 @@ export * from './createMockWindow';
 export * from './createMockWiringServices';
 export * from './createMockWorkspace';
 export * from './createMockWorkspaceFolder';
+export * from './createRangeAwareDocument';
 export * from './createWindowOptionsForEditor';
 export * from './simulateClosedEditor';
 export * from './simulateFileOutsideWorkspace';

@@ -650,6 +650,8 @@ describe('LinkGenerator', () => {
 
       expect(formatMessageSpy).toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_GENERATION_FAILED');
       expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_MULTIPLE_SELECTIONS');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_SELECTION_IN_WHITESPACE_RUN');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_TEXT_NOT_FOUND');
       expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_TEXT_NOT_UNIQUE');
       expect(mockFeedbackProvider.showError).toHaveBeenCalledTimes(1);
       expect(mockLogger.error).toHaveBeenCalledWith({ fn: 'generateTextFragmentLinkFromSelection', error }, 'Failed to generate text fragment link');
@@ -670,6 +672,29 @@ describe('LinkGenerator', () => {
       await generator.createTextFragmentLinkOnly();
 
       expect(formatMessageSpy).toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_MULTIPLE_SELECTIONS');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_SELECTION_IN_WHITESPACE_RUN');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_TEXT_NOT_FOUND');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_TEXT_NOT_UNIQUE');
+      expect(mockFeedbackProvider.showError).toHaveBeenCalledTimes(1);
+      expect(mockLogger.error).toHaveBeenCalledWith({ fn: 'generateTextFragmentLinkFromSelection', error }, 'Failed to generate text fragment link');
+    });
+
+    it('shows selection-in-whitespace-run error when generation fails with SELECTION_IN_WHITESPACE_RUN code', async () => {
+      const { validated } = createValidatedResult();
+      mockSelectionValidator.validateSelectionsAndShowError.mockReturnValue(validated);
+      jest.spyOn(mockAdapter, 'getWorkspaceFolder').mockReturnValue(undefined);
+      const error = new RangeLinkExtensionError({
+        code: RangeLinkExtensionErrorCodes.GENERATE_TEXT_FRAGMENT_SELECTION_IN_WHITESPACE_RUN,
+        message: 'Selected text starts or ends inside a run of whitespace',
+        functionName: 'generateTextFragmentLink',
+      });
+      mockGenerateTextFragmentLink.mockReturnValue(DetailedResult.failure(error));
+
+      await generator.createTextFragmentLinkOnly();
+
+      expect(formatMessageSpy).toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_SELECTION_IN_WHITESPACE_RUN');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_MULTIPLE_SELECTIONS');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_TEXT_NOT_FOUND');
       expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_TEXT_NOT_UNIQUE');
       expect(mockFeedbackProvider.showError).toHaveBeenCalledTimes(1);
       expect(mockLogger.error).toHaveBeenCalledWith({ fn: 'generateTextFragmentLinkFromSelection', error }, 'Failed to generate text fragment link');
@@ -691,6 +716,29 @@ describe('LinkGenerator', () => {
 
       expect(formatMessageSpy).toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_TEXT_NOT_UNIQUE');
       expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_MULTIPLE_SELECTIONS');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_SELECTION_IN_WHITESPACE_RUN');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_TEXT_NOT_FOUND');
+      expect(mockFeedbackProvider.showError).toHaveBeenCalledTimes(1);
+      expect(mockLogger.error).toHaveBeenCalledWith({ fn: 'generateTextFragmentLinkFromSelection', error }, 'Failed to generate text fragment link');
+    });
+
+    it('shows text-not-found error when generation fails with TEXT_NOT_FOUND code', async () => {
+      const { validated } = createValidatedResult();
+      mockSelectionValidator.validateSelectionsAndShowError.mockReturnValue(validated);
+      jest.spyOn(mockAdapter, 'getWorkspaceFolder').mockReturnValue(undefined);
+      const error = new RangeLinkExtensionError({
+        code: RangeLinkExtensionErrorCodes.GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND,
+        message: 'Selected text does not start and end on word boundaries',
+        functionName: 'generateTextFragmentLink',
+      });
+      mockGenerateTextFragmentLink.mockReturnValue(DetailedResult.failure(error));
+
+      await generator.createTextFragmentLinkOnly();
+
+      expect(formatMessageSpy).toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_TEXT_NOT_FOUND');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_MULTIPLE_SELECTIONS');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_SELECTION_IN_WHITESPACE_RUN');
+      expect(formatMessageSpy).not.toHaveBeenCalledWith('ERROR_TEXT_FRAGMENT_TEXT_NOT_UNIQUE');
       expect(mockFeedbackProvider.showError).toHaveBeenCalledTimes(1);
       expect(mockLogger.error).toHaveBeenCalledWith({ fn: 'generateTextFragmentLinkFromSelection', error }, 'Failed to generate text fragment link');
     });
