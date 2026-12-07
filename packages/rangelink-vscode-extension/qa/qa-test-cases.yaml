@@ -3079,3 +3079,9 @@ test_cases:
     scenario: 'A selection that starts or ends in the middle of a word is refused with the word-boundary error and writes nothing'
     expected_result: 'An error toast shows "Cannot generate a text fragment link - the selected text starts or ends in the middle of a word. Select the whole word or a longer block of text and try again." The clipboard does not change.'
     automated: true
+
+  - id: text-fragment-generation-015
+    feature: 'text-fragment-generation'
+    scenario: 'A selection that starts or ends inside a run of spaces is refused with the whitespace error and writes nothing'
+    expected_result: 'An error toast shows "Cannot generate a text fragment link - the selection starts or ends inside a run of spaces or tabs. Select whole words and try again." The clipboard does not change.'
+    automated: true

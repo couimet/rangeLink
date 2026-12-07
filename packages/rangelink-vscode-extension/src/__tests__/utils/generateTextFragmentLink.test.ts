@@ -279,6 +279,53 @@ describe('generateTextFragmentLink', () => {
       );
     });
 
+    it('returns the word-boundary error when a mid-word selection also matches at two word-bounded places', () => {
+      const document = createMockDocumentForTest('value alue alue');
+      const selection = mockSelection(0, 1, 0, 5);
+      const formatTextFragmentSpy = spyOnFormatTextFragment();
+
+      const options: GenerateTextFragmentLinkOptions = {
+        referencePath: REFERENCE_PATH,
+        document,
+        selections: [selection],
+        logger: mockLogger,
+      };
+
+      const result = generateTextFragmentLink(options);
+
+      expect(result).toHaveDetailedError('GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND', {
+        message: 'Selected text does not start and end on word boundaries',
+        functionName: 'generateTextFragmentLink',
+      });
+      expect(formatTextFragmentSpy).not.toHaveBeenCalled();
+      expect(mockLogger.debug).toHaveBeenCalledWith({ fn: 'generateTextFragmentLink', count: 2 }, 'Selected text starts or ends inside a word');
+    });
+
+    it('returns the whitespace error when the selection ends inside a run of whitespace', () => {
+      const document = createMockDocumentForTest('foo  ');
+      const selection = mockSelection(0, 0, 0, 4);
+      const formatTextFragmentSpy = spyOnFormatTextFragment();
+
+      const options: GenerateTextFragmentLinkOptions = {
+        referencePath: REFERENCE_PATH,
+        document,
+        selections: [selection],
+        logger: mockLogger,
+      };
+
+      const result = generateTextFragmentLink(options);
+
+      expect(result).toHaveDetailedError('GENERATE_TEXT_FRAGMENT_SELECTION_IN_WHITESPACE_RUN', {
+        message: 'Selected text starts or ends inside a run of whitespace',
+        functionName: 'generateTextFragmentLink',
+      });
+      expect(formatTextFragmentSpy).not.toHaveBeenCalled();
+      expect(mockLogger.debug).toHaveBeenCalledWith(
+        { fn: 'generateTextFragmentLink', matchedStart: 0, matchedEnd: 5, selectionStart: 0, selectionEnd: 4 },
+        'Selected text starts or ends inside a run of whitespace',
+      );
+    });
+
     it('returns error when selected text occurs more than the candidate maximum', () => {
       const repeatedText = Array.from({ length: 11 }, () => 'dup').join(' ');
       const document = createMockDocumentForTest(repeatedText);

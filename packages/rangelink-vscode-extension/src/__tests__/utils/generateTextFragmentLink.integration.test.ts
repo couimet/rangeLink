@@ -142,6 +142,39 @@ describe('text fragment generation integration', () => {
     });
   });
 
+  it('refuses a mid-word selection when two word-bounded copies of the same text exist', () => {
+    const selection = mockSelection(0, 1, 0, 5); // 'alue' inside the first 'value'
+
+    const result = generateFromSelection('value alue alue', selection);
+
+    expect(result).toHaveDetailedError('GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND', {
+      message: 'Selected text does not start and end on word boundaries',
+      functionName: 'generateTextFragmentLink',
+    });
+  });
+
+  it('refuses a selection that ends inside a run of whitespace and names the whitespace cause', () => {
+    const selection = mockSelection(0, 0, 0, 4); // 'foo ' with one of the two trailing spaces
+
+    const result = generateFromSelection('foo  ', selection);
+
+    expect(result).toHaveDetailedError('GENERATE_TEXT_FRAGMENT_SELECTION_IN_WHITESPACE_RUN', {
+      message: 'Selected text starts or ends inside a run of whitespace',
+      functionName: 'generateTextFragmentLink',
+    });
+  });
+
+  it('generates a link when the selection stops before the run of whitespace', () => {
+    const selection = mockSelection(0, 0, 0, 3); // 'foo', with the whole run of trailing spaces left out
+
+    const result = generateFromSelection('foo  ', selection);
+
+    const expectedLink = 'src/file.ts:~:text=foo';
+    expect(result).toBeSuccessWith((link: string) => {
+      expect(link).toBe(expectedLink);
+    });
+  });
+
   it('generates a link for the standalone occurrence of a word that also appears inside another word', () => {
     const selection = mockSelection(0, 6, 0, 10); // 'alue' after the space
 

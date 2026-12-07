@@ -247,6 +247,8 @@ export class LinkGenerator {
     switch (errorCode) {
       case RangeLinkExtensionErrorCodes.GENERATE_TEXT_FRAGMENT_MULTIPLE_SELECTIONS:
         return MessageCode.ERROR_TEXT_FRAGMENT_MULTIPLE_SELECTIONS;
+      case RangeLinkExtensionErrorCodes.GENERATE_TEXT_FRAGMENT_SELECTION_IN_WHITESPACE_RUN:
+        return MessageCode.ERROR_TEXT_FRAGMENT_SELECTION_IN_WHITESPACE_RUN;
       case RangeLinkExtensionErrorCodes.GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND:
         return MessageCode.ERROR_TEXT_FRAGMENT_TEXT_NOT_FOUND;
       case RangeLinkExtensionErrorCodes.GENERATE_TEXT_FRAGMENT_TEXT_NOT_UNIQUE:

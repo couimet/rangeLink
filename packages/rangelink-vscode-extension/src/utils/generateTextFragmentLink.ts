@@ -5,7 +5,7 @@ import { ExtensionResult } from '../types';
 import type { Logger } from '@couimet/logger-contract';
 import { quoteLink } from 'rangelink-core-ts';
 import { matchTextFragmentInDocument } from 'rangelink-text-fragment-ts';
-import { formatTextFragment, normalizeEOL, TextFragmentErrorCodes } from 'text-fragment-ts';
+import { formatTextFragment, isWordEndBoundary, isWordStartBoundary, normalizeEOL, TextFragmentErrorCodes } from 'text-fragment-ts';
 import * as vscode from 'vscode';
 
 /**
@@ -35,6 +35,13 @@ export interface GenerateTextFragmentLinkOptions {
 }
 
 const FN_NAME = 'generateTextFragmentLink';
+
+const createWordBoundaryError = (): RangeLinkExtensionError =>
+  new RangeLinkExtensionError({
+    code: RangeLinkExtensionErrorCodes.GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND,
+    message: 'Selected text does not start and end on word boundaries',
+    functionName: FN_NAME,
+  });
 
 /**
  * Offset of a position in the normalized document text, which is the space the
@@ -74,8 +81,11 @@ const toNormalizedOffset = (normalizedDocumentText: string, position: vscode.Pos
  * policy and the codec's candidate maximum. The exact pass runs first, so a
  * selection that occurs exactly once keeps its link even when another
  * occurrence differs by case. A selection that starts or ends inside a word is
- * refused with a message that names the word-boundary rule, whether it resolves
- * nowhere or at a different occurrence.
+ * refused with a message that names the word-boundary rule, whether the matcher
+ * resolves it nowhere, at a different occurrence, or at several places. A
+ * word-bounded selection whose edge falls inside a run of whitespace is refused
+ * with a message that names whitespace, because the matcher reports the whole
+ * run it collapsed.
  *
  * The function does NOT show error messages - the caller is responsible for
  * presenting errors to the user appropriately.
@@ -123,6 +133,13 @@ export const generateTextFragmentLink = (options: GenerateTextFragmentLinkOption
   const normalizedSelectionText = normalizeEOL(document.getText(selection));
   const normalizedDocumentText = normalizeEOL(document.getText());
 
+  const selectionStart = toNormalizedOffset(normalizedDocumentText, selection.start);
+  const selectionEnd = selectionStart + normalizedSelectionText.length;
+  // The boundary test reads the characters that touch each selection edge, and
+  // whitespace collapsing never turns a word character into a non-word one, so
+  // the raw offsets of the normalized text are the right place to test them.
+  const selectionIsWordBounded = isWordStartBoundary(normalizedDocumentText, selectionStart) && isWordEndBoundary(normalizedDocumentText, selectionEnd);
+
   const matched = matchTextFragmentInDocument(normalizedDocumentText, { start: normalizedSelectionText });
   if (!matched.success) {
     if (matched.error.code !== TextFragmentErrorCodes.MATCH_TOO_MANY_CANDIDATES) {
@@ -142,17 +159,16 @@ export const generateTextFragmentLink = (options: GenerateTextFragmentLinkOption
 
   const outcome = matched.value;
   if (outcome.status === 'not-found') {
-    const error = new RangeLinkExtensionError({
-      code: RangeLinkExtensionErrorCodes.GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND,
-      message: 'Selected text does not start and end on word boundaries',
-      functionName: FN_NAME,
-    });
     logger.debug({ ...logCtx }, 'Selected text does not resolve on word boundaries');
-    return ExtensionResult.err(error);
+    return ExtensionResult.err(createWordBoundaryError());
   }
 
   if (outcome.status === 'ambiguous') {
     const count = outcome.candidates.length;
+    if (!selectionIsWordBounded) {
+      logger.debug({ ...logCtx, count }, 'Selected text starts or ends inside a word');
+      return ExtensionResult.err(createWordBoundaryError());
+    }
     const error = new RangeLinkExtensionError({
       code: RangeLinkExtensionErrorCodes.GENERATE_TEXT_FRAGMENT_TEXT_NOT_UNIQUE,
       message: 'Selected text must be unique to generate a text fragment link',
@@ -166,19 +182,20 @@ export const generateTextFragmentLink = (options: GenerateTextFragmentLinkOption
   // A selection that starts or ends inside a word is rejected at its own
   // position, so the matcher can settle on a different occurrence of the same
   // text. Only a match at the selection's offsets describes what the user
-  // selected.
-  const selectionStart = toNormalizedOffset(normalizedDocumentText, selection.start);
-  const selectionEnd = selectionStart + normalizedSelectionText.length;
+  // selected. A word-bounded selection can still miss by a whitespace run,
+  // because the matcher reports the whole run it collapsed.
   if (outcome.start !== selectionStart || outcome.end !== selectionEnd) {
+    const offsets = { matchedStart: outcome.start, matchedEnd: outcome.end, selectionStart, selectionEnd };
+    if (!selectionIsWordBounded) {
+      logger.debug({ ...logCtx, ...offsets }, 'Selected text resolves to a different location than the selection');
+      return ExtensionResult.err(createWordBoundaryError());
+    }
     const error = new RangeLinkExtensionError({
-      code: RangeLinkExtensionErrorCodes.GENERATE_TEXT_FRAGMENT_TEXT_NOT_FOUND,
-      message: 'Selected text does not start and end on word boundaries',
+      code: RangeLinkExtensionErrorCodes.GENERATE_TEXT_FRAGMENT_SELECTION_IN_WHITESPACE_RUN,
+      message: 'Selected text starts or ends inside a run of whitespace',
       functionName: FN_NAME,
     });
-    logger.debug(
-      { ...logCtx, matchedStart: outcome.start, matchedEnd: outcome.end, selectionStart, selectionEnd },
-      'Selected text resolves to a different location than the selection',
-    );
+    logger.debug({ ...logCtx, ...offsets }, 'Selected text starts or ends inside a run of whitespace');
     return ExtensionResult.err(error);
   }
 

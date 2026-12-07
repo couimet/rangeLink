@@ -35,6 +35,9 @@ const NO_TEXT_SELECTED_MESSAGE = 'No text selected. Click in the file, select te
 const WORD_BOUNDARY_MESSAGE =
   'Cannot generate a text fragment link - the selected text starts or ends in the middle of a word. Select the whole word or a longer block of text and try again.';
 
+const WHITESPACE_RUN_MESSAGE =
+  'Cannot generate a text fragment link - the selection starts or ends inside a run of spaces or tabs. Select whole words and try again.';
+
 // The directive marker is literal on purpose: a change to it must fail the test.
 const buildExpectedLink = (referencePath: string, encodedStart: string): string => `${referencePath}:~:text=${encodedStart}`;
 
@@ -302,7 +305,11 @@ standardSuite('Text Fragment Link Generation', (ss) => {
     const duplicateLine = 'value alue';
     const { uri: duplicateUri } = ss.createContentFile('thg-014-duplicate', 3, (i) => (i === 1 ? duplicateLine : `filler line ${i + 1}`));
 
+    const ambiguousLine = 'value alue alue';
+    const { uri: ambiguousUri } = ss.createContentFile('thg-014-ambiguous', 3, (i) => (i === 1 ? ambiguousLine : `filler line ${i + 1}`));
+
     ss.expectToastMessages([
+      { level: 'error', message: WORD_BOUNDARY_MESSAGE },
       { level: 'error', message: WORD_BOUNDARY_MESSAGE },
       { level: 'error', message: WORD_BOUNDARY_MESSAGE },
       { level: 'error', message: WORD_BOUNDARY_MESSAGE },
@@ -327,8 +334,33 @@ standardSuite('Text Fragment Link Generation', (ss) => {
       duplicateEditor.selection = new vscode.Selection(new vscode.Position(1, 1), new vscode.Position(1, 5));
       await ss.settle();
       await copyRelativeLink();
+
+      // 'alue' starts inside the word 'value', and two word-bounded copies exist, so the matcher reports an ambiguous result.
+      const ambiguousEditor = await ss.openEditor(ambiguousUri);
+      ambiguousEditor.selection = new vscode.Selection(new vscode.Position(1, 1), new vscode.Position(1, 5));
+      await ss.settle();
+      await copyRelativeLink();
     });
 
     assertNoClipboardWriteLogged(logCapture.getLinesSince('before-thg-014'));
+  });
+
+  test('text-fragment-generation-015: a selection that ends inside a run of whitespace shows the whitespace error and writes nothing', async () => {
+    const { uri } = ss.createContentFile('thg-015', 3, (i) => (i === 1 ? 'foo  ;' : `filler line ${i + 1}`));
+    const editor = await ss.openEditor(uri);
+
+    ss.expectToastMessages([{ level: 'error', message: WHITESPACE_RUN_MESSAGE }]);
+
+    const logCapture = getLogCapture();
+    logCapture.mark('before-thg-015');
+
+    await withClipboardRestored('text-fragment-generation-015: clipboard untouched on error', async () => {
+      // 'foo ' ends inside the run of two spaces, because the selection stops one space before the semicolon.
+      editor.selection = new vscode.Selection(new vscode.Position(1, 0), new vscode.Position(1, 4));
+      await ss.settle();
+      await copyRelativeLink();
+    });
+
+    assertNoClipboardWriteLogged(logCapture.getLinesSince('before-thg-015'));
   });
 });
